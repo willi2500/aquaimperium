@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>AquaMonitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    /* ── Reset & tokens ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0f172a;
+      --surface:   #1e293b;
+      --surface2:  #263148;
+      --border:    #334155;
+      --txt:       #f1f5f9;
+      --txt2:      #94a3b8;
+      --blue:      #38bdf8;
+      --green:     #4ade80;
+      --orange:    #fb923c;
+      --red:       #f87171;
+      --radius:    16px;
+      --radius-sm: 10px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--txt);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100dvh;
+      padding-bottom: env(safe-area-inset-bottom, 24px);
+    }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px 12px;
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-logo {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      letter-spacing: -.3px;
+    }
+    .topbar-logo svg { color: var(--blue); }
+    .topbar-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: .78rem;
+      color: var(--txt2);
+    }
+    .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+      animation: pulse 2s infinite;
+    }
+    .dot.offline { background: var(--red); box-shadow: 0 0 6px var(--red); animation: none; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: .4; }
+    }
+
+    /* ── Scroll container ── */
+    .scroll {
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+    .card-title {
+      font-size: .72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--txt2);
+      margin-bottom: 16px;
+    }
+
+    /* ── Tank visual ── */
+    .tank-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .tank-svg-wrap {
+      position: relative;
+      width: 130px;
+    }
+    .tank-svg { width: 130px; height: 220px; }
+    .tank-pct {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 1px 6px rgba(0,0,0,.6);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .tank-info {
+      width: 100%;
+      text-align: center;
+    }
+    .tank-level-num {
+      font-size: 2.8rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -1px;
+    }
+    .tank-level-unit { font-size: 1.1rem; font-weight: 500; color: var(--txt2); }
+    .tank-label { font-size: .82rem; color: var(--txt2); margin-top: 4px; }
+
+    /* ── Stats row ── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+    }
+    .stat-icon {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 10px;
+      font-size: 1rem;
+    }
+    .stat-icon.blue  { background: rgba(56,189,248,.15); color: var(--blue); }
+    .stat-icon.green { background: rgba(74,222,128,.15); color: var(--green); }
+    .stat-icon.orange{ background: rgba(251,146,60,.15);  color: var(--orange); }
+    .stat-icon.red   { background: rgba(248,113,113,.15); color: var(--red); }
+
+    .stat-value { font-size: 1.4rem; font-weight: 700; line-height: 1; }
+    .stat-label { font-size: .75rem; color: var(--txt2); margin-top: 4px; }
+
+    /* ── Valve toggle ── */
+    .valve-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .valve-info { display: flex; align-items: center; gap: 12px; }
+    .valve-icon {
+      width: 42px; height: 42px;
+      border-radius: 12px;
+      background: rgba(56,189,248,.15);
+      color: var(--blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+    }
+    .valve-name { font-size: .95rem; font-weight: 600; }
+    .valve-state { font-size: .78rem; color: var(--txt2); margin-top: 2px; }
+
+    /* Botones válvula */
+    .valve-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 16px 0 12px;
+    }
+    .valve-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 16px 12px;
+      border-radius: var(--radius);
+      border: 2px solid transparent;
+      background: var(--surface2);
+      color: var(--txt2);
+      font-family: inherit;
+      font-size: .82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .2s;
+      letter-spacing: .03em;
+    }
+    .valve-btn-icon { font-size: 1.5rem; }
+    .valve-btn:active { transform: scale(.97); }
+    .valve-btn-open.active {
+      background: rgba(74,222,128,.12);
+      border-color: rgba(74,222,128,.4);
+      color: var(--green);
+    }
+    .valve-btn-close.active {
+      background: rgba(248,113,113,.12);
+      border-color: rgba(248,113,113,.4);
+      color: var(--red);
+    }
+    .valve-mode-tag {
+      font-size: .75rem;
+      color: var(--txt2);
+      text-align: center;
+      padding-top: 4px;
+    }
+
+    /* Toggle switch */
+    .toggle { position: relative; display: inline-block; width: 52px; height: 28px; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background: var(--border);
+      border-radius: 99px;
+      transition: .3s;
+    }
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 22px; height: 22px;
+      left: 3px; top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: .3s;
+      box-shadow: 0 1px 4px rgba(0,0,0,.4);
+    }
+    .toggle input:checked + .toggle-slider { background: var(--blue); }
+    .toggle input:checked + .toggle-slider::before { transform: translateX(24px); }
+
+    /* ── Alert banner ── */
+    .alert {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      font-size: .85rem;
+      font-weight: 500;
+    }
+    .alert.warn  { background: rgba(251,146,60,.12); border: 1px solid rgba(251,146,60,.3); color: var(--orange); }
+    .alert.danger{ background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.3); color: var(--red); }
+    .alert.ok    { background: rgba(74,222,128,.12);  border: 1px solid rgba(74,222,128,.3);  color: var(--green); display: none; }
+    .alert-icon  { font-size: 1.2rem; flex-shrink: 0; }
+
+    /* ── Chart ── */
+    .chart-wrap { position: relative; height: 180px; }
+
+    /* ── Últimas lecturas ── */
+    .readings-list { display: flex; flex-direction: column; gap: 10px; }
+    .reading-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      background: var(--surface2);
+      border-radius: var(--radius-sm);
+      font-size: .85rem;
+    }
+    .reading-time { color: var(--txt2); font-size: .78rem; }
+    .reading-val  { font-weight: 700; }
+    .reading-badge {
+      font-size: .72rem;
+      padding: 2px 8px;
+      border-radius: 99px;
+      font-weight: 600;
+    }
+    .badge-ok  { background: rgba(74,222,128,.15); color: var(--green); }
+    .badge-low { background: rgba(251,146,60,.15);  color: var(--orange); }
+
+    /* ── Bottom nav ── */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0; right: 0;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      padding-bottom: env(safe-area-inset-bottom, 12px);
+    }
+    .nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 10px 0;
+      font-size: .68rem;
+      color: var(--txt2);
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      color: var(--txt2);
+      transition: color .2s;
+    }
+    .nav-item.active { color: var(--blue); }
+    .nav-item svg { width: 22px; height: 22px; }
+
+    /* ── Páginas ── */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* ── Menu rows (avisos / soporte) ── */
+    .menu-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-family: inherit;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      transition: opacity .15s;
+    }
+    .menu-row:last-of-type { border-bottom: none; padding-bottom: 4px; }
+    .menu-row:active { opacity: .65; }
+    .menu-row-icon {
+      width: 44px; height: 44px;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem;
+      flex-shrink: 0;
+    }
+    .menu-row-text { flex: 1; }
+    .menu-row-title { font-size: .95rem; font-weight: 700; color: var(--txt); }
+    .menu-row-sub   { font-size: .78rem; color: var(--txt2); margin-top: 3px; }
+    .menu-row-arrow { color: var(--txt2); font-size: 1.3rem; font-weight: 200; line-height: 1; }
+
+    /* ── Responsive desktop ── */
+    @media (min-width: 600px) {
+      .scroll { padding: 28px 24px; }
+      .stats-row { grid-template-columns: repeat(4, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<header class="topbar">
+  <div class="topbar-logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2C6 8 4 12 4 15a8 8 0 0 0 16 0c0-3-2-7-8-13z"/>
+    </svg>
+    AquaMonitor
+  </div>
+  <div class="topbar-status">
+    <div class="dot" id="connDot"></div>
+    <span id="connLabel">En línea</span>
+  </div>
+</header>
+
+<!-- ── PÁGINA 1: MONITOR ── -->
+<main class="page active" id="page-monitor" style="padding-bottom: 90px;">
+<div class="scroll">
+
+  <!-- Alerta -->
+  <div class="alert warn" id="alertBanner">
+    <span class="alert-icon">⚠️</span>
+    <span id="alertMsg">Nivel bajo — modo restricción activado</span>
+  </div>
+
+  <!-- Nivel del tanque -->
+  <div class="card">
+    <div class="card-title">Nivel del tanque</div>
+    <div class="tank-wrap">
+      <div class="tank-svg-wrap">
+        <svg class="tank-svg" viewBox="0 0 130 220" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- Clip del cuerpo interior -->
+            <clipPath id="tankClip">
+              <rect x="14" y="26" width="102" height="172" rx="6"/>
+            </clipPath>
+            <!-- Gradiente lateral 3D -->
+            <linearGradient id="tankGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%"   stop-color="rgba(0,0,0,.25)"/>
+              <stop offset="40%"  stop-color="rgba(0,0,0,.0)"/>
+              <stop offset="100%" stop-color="rgba(0,0,0,.18)"/>
+            </linearGradient>
+            <!-- Gradiente vertical del agua -->
+            <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%"   stop-color="#52cbf5"/>
+              <stop offset="100%" stop-color="#0b6fa8"/>
+            </linearGradient>
+            <!-- Gradiente de brillo interior del tanque -->
+            <linearGradient id="glassGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%"   stop-color="rgba(255,255,255,.1)"/>
+              <stop offset="30%"  stop-color="rgba(255,255,255,.04)"/>
+              <stop offset="100%" stop-color="rgba(0,0,0,.1)"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Tapa inferior (elipse) -->
+          <ellipse cx="65" cy="198" rx="51" ry="10"
+            fill="#1a2a3f" stroke="#334155" stroke-width="1.5"/>
+
+          <!-- Cuerpo del tanque -->
+          <rect x="14" y="26" width="102" height="172" rx="6" ry="6"
+            fill="#1e3050" stroke="#334155" stroke-width="2"/>
+
+<!-- AGUA — cuerpo principal -->
+            <rect id="tankFill" x="14" y="108" width="102" height="90"
+              fill="url(#waterGrad)" opacity=".95"
+              clip-path="url(#tankClip)"
+              style="transition: y 0.9s ease, height 0.9s ease;"/>
+
+            <!-- OLAS animadas — grupo reposicionado por JS según nivel -->
+            <g id="tankWaveGroup" clip-path="url(#tankClip)">
+              <!-- Ola 1: se mueve hacia la derecha -->
+              <path class="water-wave1"
+                d="M -204,8 C -178,0 -152,16 -126,8 C -100,0 -74,16 -48,8
+                   C -22,0 4,16 30,8 C 56,0 82,16 108,8
+                   C 134,0 160,16 186,8 C 212,0 238,16 264,8
+                   L 264,35 L -204,35 Z"
+                fill="#38bdf8"/>
+              <!-- Ola 2: se mueve hacia la izquierda, semitransparente -->
+              <path class="water-wave2"
+                d="M -204,10 C -175,2 -147,18 -118,10 C -89,2 -61,18 -32,10
+                   C -3,2 25,18 54,10 C 83,2 111,18 140,10
+                   C 169,2 197,18 226,10 C 255,2 283,18 312,10
+                   L 312,35 L -204,35 Z"
+                fill="#80dcf8"/>
+            </g>
+
+            <!-- BURBUJAS -->
+            <g id="tankBubbles" clip-path="url(#tankClip)">
+              <circle class="bubble" cx="36"  cy="185" r="2.5"/>
+              <circle class="bubble" cx="72"  cy="192" r="1.8"/>
+              <circle class="bubble" cx="96"  cy="188" r="3"/>
+            </g>
+
+            <!-- Brillo de superficie (animado) -->
+            <rect id="tankShine" x="24" y="112" width="18" height="5" rx="2.5"
+              fill="rgba(255,255,255,.45)"
+              style="transition: y 0.9s ease;"/>
+
+            <!-- Reflejo de vidrio interior -->
+            <rect x="14" y="26" width="102" height="172" rx="6"
+              fill="url(#glassGrad)" clip-path="url(#tankClip)"/>
+
+          <!-- Sombra lateral 3D sobre el agua -->
+          <rect x="14" y="26" width="102" height="172" rx="6"
+            fill="url(#tankGrad)" clip-path="url(#tankClip)"/>
+
+          <!-- Líneas de nivel con etiquetas -->
+          <line x1="14" y1="68"  x2="116" y2="68"  stroke="rgba(255,255,255,.08)" stroke-width="1" stroke-dasharray="4 3"/>
+          <line x1="14" y1="111" x2="116" y2="111" stroke="rgba(255,255,255,.08)" stroke-width="1" stroke-dasharray="4 3"/>
+          <line x1="14" y1="154" x2="116" y2="154" stroke="rgba(255,255,255,.08)" stroke-width="1" stroke-dasharray="4 3"/>
+          <text x="10" y="71"  fill="#4a6280" font-size="8" text-anchor="end">75%</text>
+          <text x="10" y="114" fill="#4a6280" font-size="8" text-anchor="end">50%</text>
+          <text x="10" y="157" fill="#4a6280" font-size="8" text-anchor="end">25%</text>
+
+          <!-- Tapa superior (elipse) -->
+          <ellipse cx="65" cy="26" rx="51" ry="10"
+            fill="#263c56" stroke="#334155" stroke-width="1.5"/>
+          <!-- Tubo de llenado superior -->
+          <rect x="55" y="12" width="20" height="16" rx="4"
+            fill="#1a2a3f" stroke="#334155" stroke-width="1.5"/>
+          <ellipse cx="65" cy="12" rx="10" ry="4"
+            fill="#263c56" stroke="#334155" stroke-width="1.5"/>
+
+          <!-- Tubo inferior (salida) -->
+          <rect x="90" y="194" width="26" height="10" rx="3"
+            fill="#1a2a3f" stroke="#334155" stroke-width="1.5"/>
+        </svg>
+        <div class="tank-pct" id="tankPct">50.0%</div>
+      </div>
+
+      <div class="tank-info">
+        <div>
+          <span class="tank-level-num" id="levelNum">50.0</span>
+          <span class="tank-level-unit"> cm</span>
+        </div>
+        <div class="tank-label">de 100 cm total</div>
+        <div class="tank-label" style="margin-top:8px;">
+          Última lectura: <span id="lastRead">hace 2 s</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-icon blue">💧</div>
+      <div class="stat-value" id="statPct">50%</div>
+      <div class="stat-label">Nivel actual</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon green">📊</div>
+      <div class="stat-value" id="statConsumption">12 L</div>
+      <div class="stat-label">Consumo hoy</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon orange">🔄</div>
+      <div class="stat-value" id="statValve">Cerrada</div>
+      <div class="stat-label">Electroválvula</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon red">📡</div>
+      <div class="stat-value" id="statTuya">Online</div>
+      <div class="stat-label">Tuya Cloud</div>
+    </div>
+  </div>
+
+  <!-- Control válvula -->
+  <div class="card">
+    <div class="card-title">Control de válvula</div>
+
+    <!-- Estado -->
+    <div class="valve-row">
+      <div class="valve-info">
+        <div class="valve-icon" id="valveIcon">🚰</div>
+        <div>
+          <div class="valve-name">Electroválvula principal</div>
+          <div class="valve-state" id="valveStateText">Cerrada — automático</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Botones -->
+    <div class="valve-controls">
+      <button class="valve-btn valve-btn-open" id="btnOpen" onclick="openValve()">
+        <span class="valve-btn-icon">🔓</span>
+        <span>Abrir</span>
+      </button>
+      <button class="valve-btn valve-btn-close active" id="btnClose" onclick="closeValve()">
+        <span class="valve-btn-icon">🔒</span>
+        <span>Cerrar</span>
+      </button>
+    </div>
+
+    <div class="valve-mode-tag" id="valveModeLabel">Modo: <b>automático</b> — cierra al 50%</div>
+  </div>
+
+  <!-- Nivel en tiempo real -->
+  <div class="card">
+    <div class="card-title">Nivel en tiempo real (últimas 24 h)</div>
+    <div class="chart-wrap">
+      <canvas id="levelChart"></canvas>
+    </div>
+  </div>
+
+</div>
+</main>
+
+<!-- ── PÁGINA 2: REGISTROS Y SOPORTE ── -->
+<main class="page" id="page-soporte" style="padding-bottom: 90px;">
+<div class="scroll">
+
+  <!-- Esto es la seccion registros-->
+  <!-- Avisos -->
+  <div class="card">
+    <div class="card-title">Avisos a la cooperativa</div>
+
+    <button class="menu-row" onclick="abrirModalFuga()">
+      <div class="menu-row-icon" style="background:rgba(248,113,113,.15);color:var(--red);">&#128680;</div>
+      <div class="menu-row-text">
+        <div class="menu-row-title">Reportar fuga de agua</div>
+        <div class="menu-row-sub">Enviar aviso urgente a la cooperativa</div>
+      </div>
+      <span class="menu-row-arrow">›</span>
+    </button>
+
+    <button class="menu-row" onclick="abrirModalSoporte()">
+      <div class="menu-row-icon" style="background:rgba(56,189,248,.15);color:var(--blue);">&#128736;&#65039;</div>
+      <div class="menu-row-text">
+        <div class="menu-row-title">Soporte técnico</div>
+        <div class="menu-row-sub">Llamar o escribir al equipo IoT</div>
+      </div>
+      <span class="menu-row-arrow">›</span>
+    </button>
+  </div>
+
+  <!-- Consumo diario -->
+  <div class="card">
+    <div class="card-title">Consumo diario (últimos 7 días)</div>
+    <div class="chart-wrap">
+      <canvas id="consumptionChart"></canvas>
+    </div>
+  </div>
+
+  <!-- Historial de reportes -->
+  <div class="card">
+    <div class="card-title">Historial de reportes</div>
+    <div id="historialReportes">
+      <div class="history-empty">Sin reportes enviados aún</div>
+    </div>
+  </div>
+<!--  Termina seccion registros-->
+</div>
+</main>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- ── Bottom nav ── -->
+<nav class="bottom-nav">
+    <button class="nav-item active" id="nav-monitor" onclick="showPage('monitor')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2C6 8 4 12 4 15a8 8 0 0 0 16 0c0-3-2-7-8-13z"/>
+      </svg>
+      Monitor
+    </button>
+    <button class="nav-item" id="nav-soporte" onclick="showPage('soporte')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+        <polyline points="10 9 9 9 8 9"/>
+      </svg>
+      Registros
+    </button>
+  </nav>
+
+<script>
+// ── Datos simulados (reemplazar con fetch al ESP32) ──────────────
+const TANK_HEIGHT   = 100;   // cm
+const TANK_MIN_SAFE = 50;    // cm — válvula abre bajo este nivel (50%)
+
+let nivelCm        = 50;
+let porcentaje     = 50;
+let valveOpen      = false;
+let valveManual    = false;   // true = usuario tomó el control manual
+let tuyaOnline     = true;
+let espNowOk       = true;
+let consumoHoy     = 12;     // litros (mock)
+let secondsAgo     = 0;
+
+// ── Lecturas recientes (mock) ──────────────────────────────────
+const lecturas = [
+  { time: "12:45", nivel: 52, pct: 52 },
+  { time: "12:44", nivel: 51, pct: 51 },
+  { time: "12:43", nivel: 53, pct: 53 },
+  { time: "12:42", nivel: 55, pct: 55 },
+  { time: "12:41", nivel: 56, pct: 56 },
+];
+
+// ── Datos consumo 7 días (mock) ────────────────────────────────
+const diasSemana = ['Lun','Mar','Mié','Jue','Vie','Sáb','Hoy'];
+const consumoSemanal = [38, 45, 32, 50, 41, 29, consumoHoy];
+
+// ── Datos nivel 24 h (mock, cada hora) ────────────────────────
+const horas24 = Array.from({length: 24}, (_, i) => `${String(i).padStart(2,'0')}:00`);
+const nivel24h = [80,78,75,73,71,70,68,65,63,60,58,56,54,52,51,50,49,48,50,51,52,51,50,50];
+
+// ── Inicializar gráficas ───────────────────────────────────────
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false }, tooltip: {
+    backgroundColor: '#1e293b',
+    borderColor: '#334155',
+    borderWidth: 1,
+    titleColor: '#94a3b8',
+    bodyColor: '#f1f5f9',
+    padding: 10,
+    cornerRadius: 8,
+  }},
+  scales: {
+    x: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#64748b', font: { size: 11 } } },
+    y: { grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#64748b', font: { size: 11 } } },
+  }
+};
+
+// Gráfica consumo diario (barras)
+const ctxConsumption = document.getElementById('consumptionChart').getContext('2d');
+const consumptionChart = new Chart(ctxConsumption, {
+  type: 'bar',
+  data: {
+    labels: diasSemana,
+    datasets: [{
+      data: consumoSemanal,
+      backgroundColor: consumoSemanal.map((v, i) =>
+        i === 6 ? 'rgba(56,189,248,.9)' : 'rgba(56,189,248,.35)'),
+      borderRadius: 6,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    ...chartDefaults,
+    plugins: { ...chartDefaults.plugins },
+    scales: {
+      ...chartDefaults.scales,
+      y: { ...chartDefaults.scales.y, beginAtZero: true,
+           ticks: { ...chartDefaults.scales.y.ticks, callback: v => v + ' L' } }
+    }
+  }
+});
+
+// Gráfica nivel 24 h (línea)
+const ctxLevel = document.getElementById('levelChart').getContext('2d');
+const grad = ctxLevel.createLinearGradient(0, 0, 0, 180);
+grad.addColorStop(0, 'rgba(56,189,248,.35)');
+grad.addColorStop(1, 'rgba(56,189,248,.00)');
+
+const levelChart = new Chart(ctxLevel, {
+  type: 'line',
+  data: {
+    labels: horas24,
+    datasets: [{
+      data: nivel24h,
+      borderColor: '#38bdf8',
+      borderWidth: 2,
+      pointRadius: 0,
+      pointHoverRadius: 5,
+      pointHoverBackgroundColor: '#38bdf8',
+      fill: true,
+      backgroundColor: grad,
+      tension: 0.4,
+    }]
+  },
+  options: {
+    ...chartDefaults,
+    scales: {
+      ...chartDefaults.scales,
+      y: { ...chartDefaults.scales.y, min: 0, max: 100,
+           ticks: { ...chartDefaults.scales.y.ticks, callback: v => v + '%' } }
+    }
+  }
+});
+
+// ── Renderizar lecturas recientes ──────────────────────────────
+function renderReadings() {
+  const list = document.getElementById('readingsList');
+  list.innerHTML = lecturas.map(r => `
+    <div class="reading-row">
+      <span class="reading-time">${r.time}</span>
+      <span class="reading-val">${r.nivel} cm</span>
+      <span class="reading-badge ${r.pct > 30 ? 'badge-ok' : 'badge-low'}">
+        ${r.pct.toFixed(1)}%
+      </span>
+    </div>
+  `).join('');
+}
+
+// ── Actualizar UI según nivel ──────────────────────────────────
+function updateUI() {
+  // Color dinámico
+  const color = porcentaje > 50 ? '#38bdf8' : porcentaje > 20 ? '#fb923c' : '#f87171';
+
+  // Tanque SVG
+  const waterH  = (porcentaje / 100) * 172;
+  const waterY  = 26 + (172 - waterH);
+  document.getElementById('tankFill').setAttribute('y',      waterY);
+  document.getElementById('tankFill').setAttribute('height', waterH);
+  document.getElementById('tankFill').style.fill    = color;
+  document.getElementById('tankShine').setAttribute('y', waterY + 4);
+  // Posicionar olas justo en la superficie del agua
+  document.getElementById('tankWaveGroup').setAttribute('transform', `translate(0, ${waterY - 8})`);
+  // Burbujas suben desde el fondo del agua
+  const bubOff = Math.max(0, waterY - 80);
+  document.getElementById('tankBubbles').setAttribute('transform', `translate(0, ${bubOff})`);
+  document.getElementById('tankPct').textContent    = porcentaje.toFixed(1) + '%';
+
+  // Texto nivel
+  document.getElementById('levelNum').textContent = nivelCm.toFixed(1);
+
+  // Stats
+  document.getElementById('statPct').textContent        = porcentaje.toFixed(1) + '%';
+  document.getElementById('statConsumption').textContent = consumoHoy + ' L';
+  document.getElementById('statValve').textContent       = valveOpen ? 'Abierta' : 'Cerrada';
+  document.getElementById('statTuya').textContent        = tuyaOnline ? 'Online' : 'Offline';
+
+  // Tiempo lectura
+  secondsAgo++;
+  document.getElementById('lastRead').textContent =
+    secondsAgo <= 1 ? 'ahora' : `hace ${secondsAgo} s`;
+
+  // Alerta
+  const banner = document.getElementById('alertBanner');
+  const msg    = document.getElementById('alertMsg');
+  if (porcentaje <= 15) {
+    banner.className = 'alert danger';
+    banner.style.display = 'flex';
+    msg.textContent = '🔴 Nivel crítico — riesgo de vaciar el tanque';
+  } else if (porcentaje <= 30) {
+    banner.className = 'alert warn';
+    banner.style.display = 'flex';
+    msg.textContent = '⚠️ Nivel bajo — modo restricción activado';
+  } else {
+    banner.style.display = 'none';
+  }
+
+  // Conexión
+  const dot   = document.getElementById('connDot');
+  const label = document.getElementById('connLabel');
+  dot.className   = espNowOk ? 'dot' : 'dot offline';
+  label.textContent = espNowOk ? 'En línea' : 'Sin conexión';
+}
+
+// ── Control válvula manual ─────────────────────────────────────
+function openValve() {
+  valveOpen   = true;
+  valveManual = true;
+  applyValveUI();
+  console.log('Válvula: ABRIR (manual)');
+  // fetch('/valvula?estado=abierta') — enviar al ESP32
+}
+
+function closeValve() {
+  valveOpen   = false;
+  valveManual = true;
+  applyValveUI();
+  console.log('Válvula: CERRAR (manual)');
+  // fetch('/valvula?estado=cerrada') — enviar al ESP32
+}
+
+function applyValveUI() {
+  const modo = valveManual ? 'manual' : 'automático';
+  document.getElementById('valveStateText').textContent =
+    valveOpen ? `Abierta — ${modo}` : `Cerrada — ${modo}`;
+  document.getElementById('statValve').textContent = valveOpen ? 'Abierta' : 'Cerrada';
+  document.getElementById('valveModeLabel').innerHTML =
+    `Modo: <b>${modo}</b>${!valveManual ? ' — cierra al 50%' : ' — <span style="color:var(--orange)">control manual</span>'}`;
+  document.getElementById('btnOpen').classList.toggle('active',  valveOpen);
+  document.getElementById('btnClose').classList.toggle('active', !valveOpen);
+  document.getElementById('valveIcon').textContent = valveOpen ? '💧' : '🚰';
+  document.getElementById('valveIcon').style.background =
+    valveOpen ? 'rgba(74,222,128,.15)' : 'rgba(56,189,248,.15)';
+}
+
+// ── Simulación de datos en tiempo real ────────────────────────
+//  Reemplazar este bloque con fetch('/datos') al ESP32
+function fetchData() {
+  // Simula variación aleatoria
+  const delta = (Math.random() - 0.52) * 2;
+  nivelCm     = Math.max(0, Math.min(TANK_HEIGHT, nivelCm + delta));
+  porcentaje  = parseFloat(((nivelCm / TANK_HEIGHT) * 100).toFixed(1));
+  // Sólo control automático si el usuario no tomó control manual
+  if (!valveManual) {
+    valveOpen = nivelCm <= TANK_MIN_SAFE;
+  }
+  secondsAgo  = 0;
+
+  // Actualizar gráfica nivel
+  nivel24h.shift();
+  nivel24h.push(porcentaje);
+  levelChart.data.datasets[0].data = nivel24h;
+  levelChart.update('none');
+
+  // Agregar lectura
+  const now = new Date();
+  const hm  = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  lecturas.unshift({ time: hm, nivel: Math.round(nivelCm), pct: porcentaje });
+  if (lecturas.length > 5) lecturas.pop();
+
+  applyValveUI();
+
+  updateUI();
+  renderReadings();
+}
+
+// ── Navegación entre páginas ────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  document.getElementById('nav-' + id).classList.add('active');
+}
+
+// ── Modal helpers ────────────────────────────────────────────────
+function abrirModalFuga() {
+  const now = new Date();
+  document.getElementById('fugaNivel').textContent =
+    nivelCm.toFixed(1) + ' cm (' + porcentaje.toFixed(1) + '%)';
+  document.getElementById('fugaHora').textContent =
+    now.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'});
+  document.getElementById('modalFuga').classList.add('open');
+}
+
+function abrirModalSoporte() {
+  document.getElementById('modalSoporte').classList.add('open');
+}
+
+function cerrarModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+// ── Enviar reporte de fuga ───────────────────────────────────────
+const historialReportes = [];
+
+function enviarReporteFuga() {
+  cerrarModal('modalFuga');
+  const now   = new Date();
+  const hora  = now.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'});
+  const fecha = now.toLocaleDateString('es-AR');
+  historialReportes.unshift({ nivel: nivelCm.toFixed(1), pct: porcentaje.toFixed(1), hora, fecha });
+  renderHistorial();
+  showToast('🚨 Aviso enviado a la cooperativa');
+  // fetch('/reporte-fuga', { method:'POST', body: JSON.stringify({nivelCm, porcentaje}) });
+}
+
+// ── Contacto soporte ─────────────────────────────────────────────
+function contactarTelefono() {
+  cerrarModal('modalSoporte');
+  window.location.href = 'tel:+541145678900';
+}
+
+function contactarWhatsapp() {
+  cerrarModal('modalSoporte');
+  const msg = encodeURIComponent(
+    'Hola! Necesito soporte técnico AquaMonitor.\n' +
+    'Nivel tanque: ' + nivelCm.toFixed(1) + ' cm (' + porcentaje.toFixed(1) + '%)\n' +
+    'Válvula: ' + (valveOpen ? 'Abierta' : 'Cerrada')
+  );
+  window.open('https://wa.me/541145678900?text=' + msg, '_blank');
+}
+
+// ── Historial de reportes ────────────────────────────────────────
+function renderHistorial() {
+  const el = document.getElementById('historialReportes');
+  if (!historialReportes.length) {
+    el.innerHTML = '<div class="history-empty">Sin reportes enviados aún</div>';
+    return;
+  }
+  el.innerHTML = historialReportes.map(r =>
+    '<div class="reading-row">' +
+      '<span class="reading-time">' + r.fecha + ' ' + r.hora + '</span>' +
+      '<span class="reading-val">' + r.nivel + ' cm</span>' +
+      '<span class="reading-badge badge-low">⚠️ Fuga</span>' +
+    '</div>'
+  ).join('');
+}
+
+// ── Toast ────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// ── Arranque ─────────────────────────────────────────────────────
+renderReadings();
+renderHistorial();
+updateUI();
+setInterval(fetchData,  2000);  // simula lectura cada 2 s
+setInterval(updateUI,   1000);  // actualiza timer "hace X s"
+</script>
+</body>
+</html>
